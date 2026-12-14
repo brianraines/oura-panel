@@ -1,6 +1,15 @@
 # oura-panel
 A dedicated ESP32 e-paper dashboard for visualizing Oura Ring health data.
 
+## Use this repo
+
+1. Install [PlatformIO](https://platformio.org/) and Python 3.
+2. Copy the secret templates and fill in Wi-Fi plus your Oura application credentials. See [Oura API Setup](#oura-api-setup).
+3. Copy `scripts/authorize.example.py` to `scripts/authorize.py`, put the same Oura client id and client secret in that copy, and run it once to generate the refresh token.
+4. Build and upload the `firebeetle2` environment.
+
+`include/secrets.h`, `src/secrets.cpp`, and `scripts/authorize.py` stay on your machine. They are listed in `.gitignore`. Commit only the `*.example` files.
+
 ## Hardware
 - [DFRobot FireBeetle 2 ESP32-E](https://www.dfrobot.com/product-2195.html) (or FireBeetle ESP32 with micro-USB)
 - [Waveshare 7.3inch 7-Color E-Paper Display](https://a.co/d/09qF06k0) (with e-Paper HAT / ACeP panel)
@@ -58,17 +67,16 @@ Copy both values. You will need them to configure OuraPanel.
 
 ### 3. Configure OuraPanel
 
-Create `include/secrets.h` from the tracked example header, then create `src/secrets.cpp` to store your credentials. Both local secret-bearing files are gitignored and should never be committed.
+Copy the tracked templates. The copies are gitignored:
 
-```cpp
-// include/secrets.h
-// Copy include/secrets.example.h to include/secrets.h.
+```sh
+cp include/secrets.example.h include/secrets.h
+cp src/secrets.cpp.example src/secrets.cpp
 ```
 
-```cpp
-// src/secrets.cpp
-#include "secrets.h"
+Edit `src/secrets.cpp` and replace the Wi-Fi and Oura client placeholders. Leave `OURA_REFRESH_TOKEN` as the placeholder until the next step. `include/secrets.h` only declares those values. Do not put credentials in it.
 
+```cpp
 const char* WIFI_SSID          = "your-wifi-ssid";
 const char* WIFI_PASSWORD      = "your-wifi-password";
 const char* OURA_CLIENT_ID     = "your-client-id-here";
@@ -76,9 +84,9 @@ const char* OURA_CLIENT_SECRET = "your-client-secret-here";
 const char* OURA_REFRESH_TOKEN = "your-refresh-token-here";
 ```
 
-### 4. Authorize & Get Your Refresh Token
+### 4. Generate the refresh token
 
-Create a local authorization helper from the tracked example, then run it on your computer (one-time):
+`scripts/authorize.example.py` is the one-time OAuth helper. Copy it, put the same client id and client secret in the copy, then run it from the repo root:
 
 ```sh
 cp scripts/authorize.example.py scripts/authorize.py
@@ -86,15 +94,13 @@ cp scripts/authorize.example.py scripts/authorize.py
 python3 scripts/authorize.py
 ```
 
-The local `scripts/authorize.py` file is intentionally gitignored so you can put your Oura OAuth client credentials in it without committing them.
+`scripts/authorize.py` is gitignored so those Oura credentials stay off GitHub. The script uses only the Python standard library.
 
-This opens your browser to Oura's consent page. After you grant access, the script prints a refresh token. Paste it into `src/secrets.cpp` as the `OURA_REFRESH_TOKEN` value.
+It opens your browser to Oura's consent page. The redirect URI must be `http://localhost:8585/callback`. After you grant access, the script exchanges the code for tokens and writes the refresh token into `src/secrets.cpp` on the `OURA_REFRESH_TOKEN` line. It also prints that line. Create `src/secrets.cpp` from the example before you run the script, or the write step warns and you have to paste the printed line yourself.
 
 The ESP32 uses this refresh token as a bootstrap token to obtain an access token and a replacement refresh token on first boot. Oura refresh tokens are rotating and single-use, so the device must preserve the latest refresh token in NVS. After first boot, the token in `src/secrets.cpp` is stale by design and should only be used again if you intentionally re-authorize.
 
 Tokens are persisted in NVS, so normal reboots, power loss, and standard `pio run -e firebeetle2 -t upload` firmware uploads should not require re-authorization. Full flash erase operations, partition changes, NVS corruption, or revoked app access will break the token chain and require running the authorization script again.
-
-The example/local authorization script uses only the Python standard library, so no extra Python packages are required.
 
 > **Note:** Applications are limited to **10 users** before requiring [approval from Oura](mailto:api-support@ouraring.com). There is no limit after approval.
 
